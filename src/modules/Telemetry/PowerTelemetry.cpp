@@ -81,6 +81,10 @@ int32_t PowerTelemetryModule::runOnce()
                 result = ina3221Sensor.isInitialized() ? 0 : ina3221Sensor.runOnce();
             if (max17048Sensor.hasSensor())
                 result = max17048Sensor.isInitialized() ? 0 : max17048Sensor.runOnce();
+#if !MESHTASTIC_EXCLUDE_I2C && defined(HAS_MCP342X) && __has_include(<MCP342x.h>)
+            if (mcp342xSensor.isInitialized())
+                result = 0;
+#endif
         }
 
         // it's possible to have this module enabled, only for displaying values on the screen.
@@ -227,6 +231,26 @@ bool PowerTelemetryModule::getPowerTelemetry(meshtastic_Telemetry *m)
         valid = ina3221Sensor.getMetrics(m);
     if (max17048Sensor.hasSensor())
         valid = max17048Sensor.getMetrics(m);
+
+#if !MESHTASTIC_EXCLUDE_I2C && defined(HAS_MCP342X) && __has_include(<MCP342x.h>)
+    if (mcp342xSensor.isInitialized()) {
+        uint16_t solarVoltageMv = 0;
+        uint16_t batteryVoltageMv = 0;
+
+        if (mcp342xSensor.getSolarVoltageMv(solarVoltageMv)) {
+            m->variant.power_metrics.has_ch1_voltage = true;
+            m->variant.power_metrics.ch1_voltage = solarVoltageMv / 1000.0f;
+            valid = true;
+        }
+
+        if (mcp342xSensor.getBatteryVoltageMv(batteryVoltageMv)) {
+            m->variant.power_metrics.has_ch2_voltage = true;
+            m->variant.power_metrics.ch2_voltage = batteryVoltageMv / 1000.0f;
+            valid = true;
+        }
+    }
+#endif
+
 #endif
 
     return valid;

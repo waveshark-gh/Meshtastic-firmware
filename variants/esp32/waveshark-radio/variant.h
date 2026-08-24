@@ -48,3 +48,11 @@
 
 // Infer charging from USB presence and battery state of charge.
 #define INFER_CHARGING_FROM_EXT_PWR
+
+// WaveShark Repeaters add an MCP342X at 0x69 for battery and solar voltage sensing
+#define HAS_MCP342X
+#define MCP342X_ADDR 0x69
+#define MCP342X_BATTERY_CHANNEL 2
+#define MCP342X_SOLAR_CHANNEL   1
+#define MCP342X_BATTERY_MULTIPLIER ((69.8f + 22.1f) / 22.1f) // R3 = 69.8k, R4 = 22.1k
+#define MCP342X_SOLAR_MULTIPLIER   ((56.0f + 22.1f) / 22.1f) // R1 = 56k, R2 = 22.1k

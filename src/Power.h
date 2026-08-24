@@ -76,6 +76,10 @@ extern NullSensor max17048Sensor;
 extern RAK9154Sensor rak9154Sensor;
 #endif
 
+#if !MESHTASTIC_EXCLUDE_I2C && defined(HAS_MCP342X) && __has_include(<MCP342x.h>)
+#include "modules/Telemetry/Sensor/MCP342xSensor.h"
+#endif
+
 #ifdef HAS_PMU
 #include "XPowersAXP192.tpp"
 #include "XPowersAXP2101.tpp"
@@ -119,6 +123,8 @@ class Power : public concurrency::OSThread
     bool cw2015Init();
     /// Setup a 17048 battery level sensor
     bool max17048Init();
+    /// Setup an MCP342x-based battery level sensor
+    bool mcp342xInit();
     /// Setup a Lipo charger
     bool lipoChargerInit();
     /// Retry a fuel gauge that did not come up during setup

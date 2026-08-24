@@ -253,6 +253,10 @@ NullSensor max17048Sensor;
 #endif
 #endif
 
+#if !MESHTASTIC_EXCLUDE_I2C && defined(HAS_MCP342X)
+#include "modules/Telemetry/Sensor/MCP342xSensor.h"
+#endif
+
 #if HAS_TELEMETRY && !MESHTASTIC_EXCLUDE_ENVIRONMENTAL_SENSOR && HAS_RAKPROT
 RAK9154Sensor rak9154Sensor;
 #endif
@@ -844,18 +848,28 @@ bool Power::setup()
 #endif
     bool found = false;
     if (axpChipInit()) {
+        LOG_INFO("[Power::setup()] Found axpChip");
         found = true;
     } else if (cw2015Init()) {
+        LOG_INFO("[Power::setup()] Found cw2015");
         found = true;
     } else if (max17048Init()) {
+        LOG_INFO("[Power::setup()] Found max17048");
+        found = true;
+    } else if (mcp342xInit()) {
+        LOG_INFO("[Power::setup()] Found mcp342x");
         found = true;
     } else if (lipoChargerInit()) {
+        LOG_INFO("[Power::setup()] Found lipoCharger");
         found = true;
     } else if (serialBatteryInit()) {
+        LOG_INFO("[Power::setup()] Found serialBattery");
         found = true;
     } else if (meshSolarInit()) {
+        LOG_INFO("[Power::setup()] Found meshSolar");
         found = true;
     } else if (analogInit()) {
+        LOG_INFO("[Power::setup()] Falling back to analogInit()");
         found = true;
     } else {
 #ifdef NRF_APM
@@ -1734,6 +1748,121 @@ bool Power::max17048Init()
  */
 bool Power::max17048Init()
 {
+    return false;
+}
+#endif
+
+#if !MESHTASTIC_EXCLUDE_I2C && defined(HAS_MCP342X)
+
+class MCP342xBatteryLevel : public HasBatteryLevel
+{
+  public:
+    uint16_t getBattVoltage() override
+    {
+        uint16_t voltageMv = mcp342xSensor.getBusVoltageMv();
+        LOG_DEBUG("[MCP342xBatteryLevel.getBattVoltage()] [voltageMv: %d]", voltageMv);
+        return voltageMv;
+    }
+
+    int getBatteryPercent() override
+    {
+        LOG_DEBUG("[MCP342xBatteryLevel.getBatteryPercent()]");
+
+        static constexpr uint16_t OCV[] = {
+            3650, // 100%
+            3400, //  90%
+            3340, //  80%
+            3320, //  70%
+            3300, //  60%
+            3280, //  50%
+            3270, //  40%
+            3260, //  30%
+            3240, //  20%
+            3200, //  10%
+            2500  //   0%
+        };
+
+        uint16_t voltage = mcp342xSensor.getBusVoltageMv();
+
+        LOG_DEBUG("[MCP342xBatteryLevel.getBatteryPercent()] mcp342xSensor.getBusVoltageMv() returned %d mV", voltage);
+
+        if (voltage >= OCV[0]) return 100;
+
+        if (voltage <= OCV[10]) return 0;
+
+        for (int i = 1; i < 11; i++) {
+            if (voltage >= OCV[i]) {
+                float percentHigh = 100.0f - ((i - 1) * 10.0f);
+                float percentLow = 100.0f - (i * 10.0f);
+
+                float fraction = (float)(voltage - OCV[i]) / (float)(OCV[i - 1] - OCV[i]);
+
+                int percentage = (int)(percentLow + fraction * (percentHigh - percentLow));
+
+                LOG_DEBUG("[MCP342xBatteryLevel.getBatteryPercent()] Got percentage [%d]", percentage);
+
+                return percentage;
+            }
+        }
+
+        LOG_ERROR("[MCP342xBatteryLevel.getBatteryPercent()] Error getting percentage");
+        return 0;
+    }
+
+    bool isBatteryConnect() override
+    {
+        // TODO: determine from a valid/plausible MCP342x battery reading
+        LOG_DEBUG("[MCP342xBatteryLevel.isBatteryConnect()]");
+        return true;
+    }
+
+    bool isVbusIn() override
+    {
+        // This is only used by the WaveShark Repeater for now, which never has permanent (USB) power
+        LOG_DEBUG("[MCP342xBatteryLevel.isVbusIn()]");
+        return false;
+    }
+
+    bool isCharging() override
+    {
+        // This is only used by the WaveShark Repeater for now, charging status will be determined elsewhere
+        LOG_DEBUG("[MCP342xBatteryLevel.isCharging()]");
+        return false;
+    }
+
+    bool runOnce()
+    {
+        LOG_DEBUG("[MCP342xBatteryLevel.runOnce()]");
+        return mcp342xSensor.begin();
+    }
+};
+
+static MCP342xBatteryLevel mcp342xLevel;
+
+/**
+ * Init the MCP342X-based battery level sensor
+ */
+bool Power::mcp342xInit()
+{
+    LOG_DEBUG("[Power::mcp342xInit()]");
+    bool result = mcp342xLevel.runOnce();
+    LOG_DEBUG("Power::mcp342xInit MCP342X-based battery level sensor is %s", result ? "ready" : "not ready yet");
+    if (!result)
+    {
+        LOG_ERROR("[Power::mcp342xInit()] Bad result");
+        return false;
+    }
+    LOG_DEBUG("[Power::mcp342xInit()] Good result");
+    batteryLevel = &mcp342xLevel;
+    return true;
+}
+#else
+/**
+ * The MCP342X-based battery level sensor is unavailable - default to AnalogBatteryLevel
+ */
+bool Power::mcp342xInit()
+{
+    LOG_DEBUG("[Power::mcp342xInit()] STUB");
     return false;
 }
 #endif
